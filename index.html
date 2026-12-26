@@ -10,7 +10,7 @@ body{margin:0;background:#101c30;color:white;font:17px system-ui}main{max-width:
 <form method="post" target="_self"><input type="hidden" name="operator"><input type="hidden" name="machine"></form>
 <script src="language.js"></script><script src="jsQR.js"></script>
 <script>
-const endpoint = ''; // Paste the Apps Script /exec URL here
+const endpoint = 'https://script.google.com/macros/s/AKfycbxR1opoi-DVrexTZkgu23Aa2HW38oM69sS97yiMiF1XJ_zrpXs91uJzsNN0xsKo-nhu7g/exec';
 const video=document.querySelector('video'), button=document.querySelector('button'), msg=document.querySelector('#status'), form=document.querySelector('form');
 const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
 const valid=s=>/^[A-Za-z0-9_-]{4,80}$/.test(s);
