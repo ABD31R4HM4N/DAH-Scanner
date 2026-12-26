@@ -17,35 +17,46 @@ video{display:block;object-fit:cover;height:100%}
 #sound{margin-top:10px;font-size:15px;background:#233854;color:white;padding:10px}
 #status{margin:12px 0}
 h1{margin:10px 0 14px}
+#gps{display:flex;align-items:center;gap:9px;line-height:1.4;font-size:15px;margin:8px 0 14px;color:#e2ebfb}
+#gps[hidden]{display:none}
+#gps input{width:21px;height:21px;flex-shrink:0;accent-color:#39ef91}
+#skip{padding:11px;margin:6px 0}
+#box{max-width:min(100%,53svh);margin:auto}
 </style>
 <main><select aria-label="Language" style="float:inline-end;padding:7px;border-radius:8px;font-size:16px"><option value="en">English</option><option value="ar">العربية</option><option value="hi">हिन्दी</option><option value="ne">नेपाली</option></select><b>DAH / <span data-label="0"></span></b><h1 data-label="1" style="clear:both;padding-top:12px" id="title">Scan operator badge</h1>
 <div id="progress" aria-live="polite"><span id="badge"></span><span id="unit"></span></div>
-<div id="box"><video muted playsinline autoplay></video></div><p data-label="2" id="status" role="status">Allow camera access to begin.</p>
+<label id="gps"><input id="share" type="checkbox" checked><span id="notice"></span></label>
+<button id="skip" hidden></button><div id="box"><video muted playsinline autoplay></video></div><p data-label="2" id="status" role="status">Allow camera access to begin.</p>
 <button data-label="3" hidden>Start camera</button><button hidden id="sound" type="button"></button><p id="mode"></p></main>
 <form method="post" target="_self"><input type="hidden" name="operator"><input type="hidden" name="machine"></form>
 <script src="language.js"></script><script src="jsQR.js"></script>
 <script>
 const endpoint = 'https://script.google.com/macros/s/AKfycbxR1opoi-DVrexTZkgu23Aa2HW38oM69sS97yiMiF1XJ_zrpXs91uJzsNN0xsKo-nhu7g/exec';
-const video=document.querySelector('video'), button=document.querySelector('button'), msg=document.querySelector('#status'), form=document.querySelector('form');
+const video=document.querySelector('video'), button=document.querySelector('button[data-label]'), msg=document.querySelector('#status'), form=document.querySelector('form');
 const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
 const valid=s=>/^[A-Za-z0-9_-]{4,80}$/.test(s);
-let op=location.hash.slice(1),done=false;
-if(!valid(op)) op='';
+let op='',machine='',done=false;
+const base=new URL('./',location.href).href;
+const fragment=location.hash.slice(1);
 if(location.hash) history.replaceState(null,'',location.pathname);
-if(!endpoint) show(document.querySelector('#mode'),4);
 const box=document.querySelector('#box'),sound=document.querySelector('#sound');
+const share=document.querySelector('#share'),gps=document.querySelector('#gps'),skip=document.querySelector('#skip');
 const prompts={
- en:['1 · Badge','2 · Machine','Enable scan sound'],
- ar:['١ · البطاقة','٢ · المعدة','تشغيل صوت المسح'],
- hi:['1 · कार्ड','2 · मशीन','स्कैन की आवाज़ चालू करें'],
- ne:['१ · कार्ड','२ · मेसिन','स्क्यानको आवाज खोल्नुहोस्']
+ en:['Badge','Machine','Enable scan sound','Scan either QR','Start with the operator badge or the machine sticker.','Machine read. Scan the operator badge.','Share this phone’s location once with DAH for this check-in.','Getting location…','Continue without location','Use a DAH badge or machine QR.'],
+ ar:['البطاقة','المعدة','تشغيل صوت المسح','امسح أيّاً من الرمزين','ابدأ ببطاقة المشغّل أو ملصق المعدة.','تمت قراءة رمز المعدة. امسح بطاقة المشغّل.','مشاركة موقع هذا الهاتف مرة واحدة مع دار الحي عند التسجيل.','جارٍ تحديد الموقع…','المتابعة بدون الموقع','استخدم رمز بطاقة المشغّل أو ملصق المعدة.'],
+ hi:['कार्ड','मशीन','स्कैन की आवाज़ चालू करें','कोई भी QR स्कैन करें','पहले कार्ड या मशीन का स्टिकर स्कैन करें।','मशीन स्कैन हो गई। अब ऑपरेटर का कार्ड स्कैन करें।','इस चेक-इन के लिए फ़ोन की लोकेशन एक बार DAH के साथ साझा करें।','लोकेशन मिल रही है…','लोकेशन के बिना जारी रखें','DAH कार्ड या मशीन का QR स्कैन करें।'],
+ ne:['कार्ड','मेसिन','स्क्यानको आवाज खोल्नुहोस्','कुनै एक QR स्क्यान गर्नुहोस्','कार्ड वा मेसिनको स्टिकरबाट सुरु गर्नुहोस्।','मेसिन स्क्यान भयो। अब अपरेटरको कार्ड स्क्यान गर्नुहोस्।','यो दर्ताका लागि फोनको स्थान एक पटक DAH सँग साझा गर्नुहोस्।','स्थान खोज्दै…','स्थान बिना जारी राख्नुहोस्','DAH कार्ड वा मेसिनको QR स्क्यान गर्नुहोस्।']
 };
+for(const [lang,v] of Object.entries(prompts))labels[lang].push(...v.slice(3));
 function translateSteps(){
  const names=prompts[picker.value];
  ['badge','unit','sound'].forEach((id,i)=>document.getElementById(id).textContent=names[i]);
 }
+show(document.querySelector('#notice'),18);show(skip,20);
+const title=document.querySelector('#title');
+show(title,15);
 picker.addEventListener('change',translateSteps); translateSteps();
-let audio,flashTimer,notified=false;
+let audio,flashTimer;
 function enableAudio(){
  try{
   if(!audio) audio=new (window.AudioContext||window.webkitAudioContext)();
@@ -72,33 +83,57 @@ function feedback(id){
  document.getElementById(id).classList.add('read');
  clearTimeout(flashTimer);box.classList.remove('ok');void box.offsetWidth;
  box.classList.add('ok');flashTimer=setTimeout(()=>box.classList.remove('ok'),1050);
- beep(id==='badge'?1:2);
+ beep(done?2:1);
 }
-function badgeRead(){
- if(notified)return;
- notified=true;feedback('badge');
+function getLocation(){
+ if(!share.checked || !endpoint || op==='testOp01' || machine==='testUnit01')return Promise.resolve({geo:'Skipped'});
+ if(!navigator.geolocation)return Promise.resolve({geo:'Unavailable'});
+ show(msg,19);skip.hidden=false;
+ return new Promise(resolve=>{
+  let settled=false;
+  function finish(data){
+   if(settled)return;
+   settled=true;clearTimeout(timer);skip.hidden=true;resolve(data);
+  }
+  const timer=setTimeout(()=>finish({geo:'Timeout'}),12000);
+  skip.onclick=()=>finish({geo:'Skipped'});
+  try{
+   navigator.geolocation.getCurrentPosition(({coords:c})=>{
+    if(![c.latitude,c.longitude,c.accuracy].every(Number.isFinite))return finish({geo:'Unavailable'});
+    finish({geo:'Captured',lat:c.latitude.toFixed(6),lng:c.longitude.toFixed(6),accuracy:c.accuracy.toFixed(1)});
+   },e=>finish({geo:({1:'Denied',3:'Timeout'})[e.code]||'Unavailable'}),
+   {enableHighAccuracy:true,timeout:10000,maximumAge:0});
+  }catch{finish({geo:'Unavailable'})}
+ });
 }
-function promptMachine(){
- show(document.querySelector('#title'),5);
- show(msg,6);
+async function send(){
+ gps.hidden=true;sound.hidden=true;video.pause();
+ show(title,9);show(msg,11);
+ const [data]=await Promise.all([getLocation(),new Promise(resolve=>setTimeout(resolve,600))]);
+ video.srcObject?.getTracks().forEach(t=>t.stop());
+ if(!endpoint){show(title,10);show(msg,12);return}
+ show(msg,11);
+ form.action=endpoint;form.elements.operator.value=op;form.elements.machine.value=machine;
+ for(const [name,value] of Object.entries(data)){
+  const field=document.createElement('input');field.type='hidden';field.name=name;field.value=value;form.append(field);
+ }
+ form.submit();
 }
-if(op) promptMachine();
 function read(code){
  if(done)return;
- if(!op){
-  const prefix=location.origin+location.pathname+'#';
-  if(!code.startsWith(prefix)||!valid(code.slice(prefix.length))){show(msg,7);return}
-  op=code.slice(prefix.length);promptMachine();badgeRead();return;
- }
- if(code===location.origin+location.pathname+'#'+op)return;
- if(!code.startsWith('M:')||!valid(code.slice(2))){show(msg,8);return}
- done=true;sound.hidden=true;feedback('unit');video.pause();
- show(document.querySelector('#title'),endpoint?9:10);
- show(msg,endpoint?11:12);
- setTimeout(()=>{
- video.srcObject?.getTracks().forEach(t=>t.stop());
- if(endpoint){form.action=endpoint;form.elements.operator.value=op;form.elements.machine.value=code.slice(2);form.submit()}
- },600);
+ const prefix=base+'#';
+ const payload=code.startsWith(prefix)?code.slice(prefix.length):code;
+ let id;
+ if(payload.startsWith('M:') && valid(payload.slice(2))){
+  if(machine)return;
+  machine=payload.slice(2);id='unit';
+ }else if(code.startsWith(prefix)&&valid(payload)){
+  if(op)return;
+  op=payload;id='badge';
+ }else{show(msg,op?8:machine?17:21);return}
+ done=Boolean(op&&machine);feedback(id);
+ if(done){send();return}
+ show(title,op?5:1);show(msg,op?6:17);
 }
 function scan(){
  if(video.readyState>=2){
@@ -114,7 +149,9 @@ function scan(){
 async function start(){
  button.hidden=true;enableAudio();
  try{video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
- await video.play();if(op){promptMachine();badgeRead()}else show(msg,13);scan()}
+ await video.play();
+ show(msg,16);if(fragment)read(base+'#'+fragment);
+ scan()}
  catch{show(msg,14);button.hidden=false}
 }
 button.onclick=start;start();
