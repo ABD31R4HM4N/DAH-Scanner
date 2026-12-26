@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DAH · Machine check-in</title>
+<style>
+body{margin:0;background:#101c30;color:white;font:17px system-ui}main{max-width:460px;margin:auto;padding:28px 20px}b{color:#ffcb39;letter-spacing:2px;font-size:14px}h1{font-size:30px}video{width:100%;aspect-ratio:1;object-fit:contain;background:#07101c;border-radius:20px}button{border:none;width:100%;border-radius:12px;padding:16px;font:bold 18px system-ui;background:#ffcb39;color:#101c30}p{line-height:1.5;color:#d3e0f5}
+</style>
+<main><select aria-label="Language" style="float:inline-end;padding:7px;border-radius:8px;font-size:16px"><option value="en">English</option><option value="ar">العربية</option><option value="hi">हिन्दी</option><option value="ne">नेपाली</option></select><b>DAH / <span data-label="0"></span></b><h1 data-label="1" style="clear:both;padding-top:12px" id="title">Scan operator badge</h1>
+<video muted playsinline autoplay></video><p data-label="2" id="status" role="status">Allow camera access to begin.</p>
+<button data-label="3" hidden>Start camera</button><p id="mode"></p></main>
+<form method="post" target="_self"><input type="hidden" name="operator"><input type="hidden" name="machine"></form>
+<script src="language.js"></script><script src="jsQR.js"></script>
+<script>
+const endpoint = ''; // Paste the Apps Script /exec URL here
+const video=document.querySelector('video'), button=document.querySelector('button'), msg=document.querySelector('#status'), form=document.querySelector('form');
+const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+const valid=s=>/^[A-Za-z0-9_-]{4,80}$/.test(s);
+let op=location.hash.slice(1),done=false;
+if(!valid(op)) op='';
+if(location.hash) history.replaceState(null,'',location.pathname);
+if(!endpoint) show(document.querySelector('#mode'),4);
+function promptMachine(){
+ show(document.querySelector('#title'),5);
+ show(msg,6);
+}
+if(op) promptMachine();
+function read(code){
+ if(done)return;
+ if(!op){
+  const prefix=location.origin+location.pathname+'#';
+  if(!code.startsWith(prefix)||!valid(code.slice(prefix.length))){show(msg,7);return}
+  op=code.slice(prefix.length);promptMachine();return;
+ }
+ if(!code.startsWith('M:')||!valid(code.slice(2))){show(msg,8);return}
+ done=true;video.srcObject?.getTracks().forEach(t=>t.stop());video.hidden=true;
+ show(document.querySelector('#title'),endpoint?9:10);
+ show(msg,endpoint?11:12);
+ if(endpoint){form.action=endpoint;form.elements.operator.value=op;form.elements.machine.value=code.slice(2);form.submit()}
+}
+function scan(){
+ if(video.readyState>=2){
+  const side=Math.min(video.videoWidth,video.videoHeight);
+  canvas.width=canvas.height=Math.min(side,800);
+  ctx.drawImage(video,(video.videoWidth-side)/2,(video.videoHeight-side)/2,side,side,0,0,canvas.width,canvas.height);
+  const frame=ctx.getImageData(0,0,canvas.width,canvas.height);
+  const qr=jsQR(frame.data,frame.width,frame.height,{inversionAttempts:'dontInvert'});
+  if(qr)read(qr.data);
+ }
+ if(!done)setTimeout(scan,160);
+}
+async function start(){
+ button.hidden=true;
+ try{video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+ await video.play();if(!op)show(msg,13);scan()}
+ catch{show(msg,14);button.hidden=false}
+}
+button.onclick=start;start();
+</script></html>
