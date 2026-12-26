@@ -100,7 +100,7 @@ function getLocation(){
   try{
    navigator.geolocation.getCurrentPosition(({coords:c})=>{
     if(![c.latitude,c.longitude,c.accuracy].every(Number.isFinite))return finish({geo:'Unavailable'});
-    finish({geo:'Captured',lat:c.latitude.toFixed(6),lng:c.longitude.toFixed(6),accuracy:c.accuracy.toFixed(1)});
+    finish({geo:'Captured',lat:c.latitude.toFixed(6),lng:c.longitude.toFixed(6),accuracy:c.accuracy.toFixed(1),...(Number.isFinite(c.altitude)?{altitude:c.altitude.toFixed(1)}:{})});
    },e=>finish({geo:({1:'Denied',3:'Timeout'})[e.code]||'Unavailable'}),
    {enableHighAccuracy:true,timeout:10000,maximumAge:0});
   }catch{finish({geo:'Unavailable'})}
