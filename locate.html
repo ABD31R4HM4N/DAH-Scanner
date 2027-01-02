@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#10263b">
+<title>Machine locator · Dar Alhai</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#12283d;background:#f2f5f7;font:16px/1.45 system-ui,sans-serif}header{background:#10263b;color:white;border-top:5px solid #ffca33}main,.bar{max-width:660px;margin:auto;padding:20px}.bar{display:flex;align-items:center;gap:12px}.bar b{font-size:14px;letter-spacing:2px}.bar span{font-size:13px;color:#c3d4de}.logo{width:40px;height:40px;padding:8px;border-radius:12px;background:#ffca33;color:#10263b}h1{font-size:28px;letter-spacing:-1px;line-height:1.2;margin:10px 0 12px}p{color:#506477;margin:10px 0 18px}form{margin:7vh auto 0;background:white;border:1px solid #dbe3ea;padding:24px;border-radius:18px;max-width:440px;box-shadow:0 12px 34px #1030500b}label{font-size:14px;font-weight:650;display:block;margin-bottom:7px}input,button{font:inherit;border-radius:11px;min-height:50px}input{padding:12px;width:100%;background:white;color:inherit;border:1px solid #99abba}button{font-weight:700;background:#ffca33;border:none;cursor:pointer;color:#10263b}form button{margin-top:15px;width:100%}button:disabled{opacity:.6}#lock{margin-left:auto;font-size:14px;padding:0 12px;background:#243e54;color:white;min-height:40px}.search{position:sticky;top:0;background:#f2f5f7;padding:10px 0;z-index:2}.info,small{font-size:13px;color:#506477}.info{display:flex;justify-content:space-between;margin-top:9px;flex-wrap:wrap;gap:5px}.item{display:flex;align-items:center;gap:9px;background:white;padding:15px 13px;border-radius:12px;margin:0 0 9px;border:1px solid #dce4ea;color:inherit;text-decoration:none}.item:hover{border-color:#317391}.item strong{font-size:21px;font-variant-numeric:tabular-nums}.item b{margin-left:9px;font-size:14px;font-weight:600;color:#486277}.item small{display:block;margin-top:3px}.item .go{color:#00634e;margin-left:auto;font-size:14px;font-weight:700;white-space:nowrap;background:#e1f5ec;border-radius:9px;padding:10px}.item .warn{color:#9b4800;font-weight:600}#error{color:#a42426;font-size:14px;margin-top:12px}#error:empty{display:none}#note{font-size:14px;margin-bottom:5px}a:focus-visible,input:focus-visible,button:focus-visible{outline:3px solid #1887b6;outline-offset:2px}@media(max-width:390px){main{padding:12px}.item b{display:block;margin:0}.bar span{display:none}}
+</style>
+<header><div class="bar"><svg aria-hidden="true" class="logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg><b>DAR ALHAI</b><span>Field service</span><button hidden id="lock">Lock</button></div></header>
+<main>
+<form id="login"><h1>Machine locator</h1><p>Enter your technician key to find a machine and open its last reported position in Google Maps.</p>
+<label for="key">Technician access key</label><input type="password" id="key" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+<button id="unlock">Unlock locations</button><div role="alert" id="error"></div></form>
+<section id="finder" hidden><h1>Find a machine</h1>
+<p id="note">Tap a machine to open Google Maps. Check the last contact date before travelling.</p>
+<div class="search"><input type="search" id="query" aria-label="Search serial, model or site" placeholder="Serial, model or site" autocomplete="off"><div class="info"><span id="count" aria-live="polite"></span><span id="updated"></span></div></div>
+<div id="list"></div></section></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const bytes=s=>Uint8Array.from(atob(s),v=>v.charCodeAt(0));
+async function openFleet(envelope,code){
+    const plainKey=code.replace(/[-\s]/g,'');
+    if(!/^[a-f0-9]{32}$/i.test(plainKey)||envelope.version!==1)throw Error('Invalid key');
+    const raw=Uint8Array.from(plainKey.match(/../g),part=>parseInt(part,16));
+    const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+    const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(envelope.iv)},key,bytes(envelope.data));
+    return JSON.parse(new TextDecoder().decode(data));
+}
+const normal=s=>String(s).replace(/[٠-٩]/g,c=>c.charCodeAt(0)-1632).replace(/[۰-۹]/g,c=>c.charCodeAt(0)-1776).toLowerCase().replace(/[-\s]/g,'');
+function search(rows,q){
+    const term=normal(q);
+    return rows.filter(([s,m,,,,,site])=>[s,m,site].some(v=>normal(v).includes(term)))
+        .sort((a,b)=>Number(normal(b[0])===term)-Number(normal(a[0])===term)||a[0].localeCompare(b[0],'en',{numeric:true}));
+}
+function maps(lat,lon){
+    return Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180&&(lat!==0||lon!==0)
+        ?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(lat+','+lon):'';
+}
+function oldContact(date){
+    const parts=/^(\d\d)\/(\d\d)\/(\d{4})/.exec(date);
+    return !parts||Date.now()-Date.UTC(+parts[3],parts[2]-1,+parts[1])>3*86400000;
+}
+let fleet=[];
+function render(){
+    const results=search(fleet,$('query').value);
+    $('count').textContent=results.length+' of '+fleet.length+' machines';
+    const fragment=document.createDocumentFragment();
+    function add(parent,tag,text,cls=''){
+        const el=document.createElement(tag);el.textContent=text;el.className=cls;parent.append(el);return el;
+    }
+    for(const [serial,model,lat,lon,last,fetched,site] of results){
+        const url=maps(lat,lon);
+        const item=add(fragment,url?'a':'div','','item');
+        if(url){item.href=url;item.target='_blank';item.rel='noopener noreferrer'}
+        const info=add(item,'div','');
+        add(info,'strong',serial);add(info,'b',model);
+        add(info,'small',site||'Unassigned');
+        add(info,'small','Last contact · '+(last||'Unknown'),oldContact(last)?'warn':'');
+        add(item,'span',url?'Maps ↗':'No GPS',url?'go':'warn');
+    }
+    if(!results.length)add(fragment,'p','No match. Try part of a serial number.');
+    $('list').replaceChildren(fragment);
+}
+$('query').oninput=render;
+$('lock').onclick=()=>{
+    fleet=[];$('list').replaceChildren();$('query').value='';$('key').value='';
+    $('lock').hidden=$('finder').hidden=true;$('login').hidden=false;
+};
+$('login').onsubmit=async e=>{
+    e.preventDefault();$('unlock').disabled=true;$('unlock').textContent='Opening…';$('error').textContent='';
+    let loaded=false;
+    try{
+        const res=await fetch('./fleet.json',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000)});
+        if(!res.ok)throw Error();
+        const data=await res.json();loaded=true;
+        fleet=await openFleet(data,$('key').value);
+        $('key').value='';$('login').hidden=true;$('lock').hidden=$('finder').hidden=false;
+        const oldest=Math.min(...fleet.map(row=>Date.parse(row[5])));
+        $('updated').textContent='Snapshot · '+new Date(oldest).toLocaleString('en-GB',{timeZone:'Asia/Kuwait',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})+' KW';
+        if(Date.now()-oldest>36*3600000)$('note').textContent='Older snapshot. Confirm the position with dispatch before travelling.';
+        render();$('query').focus();
+    }catch{
+        $('error').textContent=loaded?'Unable to unlock. Check your access key.':'Could not load the fleet. Check your connection and try again.';
+    }finally{$('unlock').disabled=false;$('unlock').textContent='Unlock locations'}
+};
+</script>
+</html>
